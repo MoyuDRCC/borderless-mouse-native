@@ -13,12 +13,27 @@
 
 #include <cstring>
 #include <stdexcept>
+#include <string_view>
 
 namespace bm {
 
 namespace {
 
 constexpr int kConnectTimeoutMs = 10000;
+
+// 旧配置会把 IPv4 地址存成 IPv4 映射的 IPv6 文本（如 ::ffff:192.168.22.101），
+// 而这里的解析固定 AF_INET，这种写法会直接解析失败，先还原成点分 IPv4。
+std::string NormalizeHost(const std::string& host) {
+  constexpr std::string_view kMappedPrefix = "::ffff:";
+  if (host.size() <= kMappedPrefix.size() ||
+      _strnicmp(host.data(), kMappedPrefix.data(), kMappedPrefix.size()) != 0)
+    return host;
+  const std::string_view tail(host.data() + kMappedPrefix.size(), host.size() - kMappedPrefix.size());
+  const std::string ipv4(tail);
+  IN_ADDR address{};
+  if (InetPtonA(AF_INET, ipv4.c_str(), &address) != 1) return host;
+  return ipv4;
+}
 
 // 握手帧序号固定为零，密文帧从 1 开始；载荷长度此时就是明文长度
 Bytes BuildPlainFrame(MessageType type, std::span<const uint8_t> payload) {
@@ -36,7 +51,7 @@ SOCKET ConnectSocket(const std::string& host, int port, const std::atomic<bool>*
   hints.ai_family = AF_INET;
   hints.ai_socktype = SOCK_STREAM;
   hints.ai_protocol = IPPROTO_TCP;
-  const auto node = ToWide(host);
+  const auto node = ToWide(NormalizeHost(host));
   const auto service = std::to_wstring(port);
   std::unique_ptr<void, decltype(&CloseHandle)> resolved(CreateEventW(nullptr, TRUE, FALSE, nullptr), &CloseHandle);
   if (!resolved) throw std::runtime_error("无法创建地址解析事件");
