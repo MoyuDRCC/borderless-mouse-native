@@ -1,8 +1,10 @@
 #include <windows.h>
+#include <shellapi.h>
 
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include "app/shell/AppController.h"
@@ -24,6 +26,18 @@ std::string InstanceKey() {
   return "default";
 }
 
+// 开机自启写在 Run 键里，带 --silent 启动时只驻留托盘，不弹出主界面
+bool HasSilentArgument() {
+  int count = 0;
+  LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+  if (!arguments) return false;
+  bool silent = false;
+  for (int index = 1; index < count; index++)
+    if (std::wstring_view(arguments[index]) == L"--silent") silent = true;
+  LocalFree(arguments);
+  return silent;
+}
+
 void LogCrash(const std::exception& error) {
   wchar_t temp[MAX_PATH] = {};
   GetTempPathW(MAX_PATH, temp);
@@ -43,15 +57,19 @@ void LogCrash(const std::exception& error) {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   (void)instance;
+  const bool silent = HasSilentArgument();
   // 常驻托盘的工具只允许一个实例；重复启动只把已有窗口叫回来
   const std::string key = InstanceKey();
   const std::wstring mutexName = kInstanceMutex + ToWide(key);
   HANDLE mutex = CreateMutexW(nullptr, TRUE, mutexName.c_str());
   if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-    const std::wstring eventName = kShowEvent + ToWide(key);
-    if (HANDLE signal = OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName.c_str())) {
-      SetEvent(signal);
-      CloseHandle(signal);
+    // 开机静默启动遇到已有实例时保持安静，手动启动才唤回窗口
+    if (!silent) {
+      const std::wstring eventName = kShowEvent + ToWide(key);
+      if (HANDLE signal = OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName.c_str())) {
+        SetEvent(signal);
+        CloseHandle(signal);
+      }
     }
     return 0;
   }
@@ -107,7 +125,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     return 1;
   }
 
-  window.Show();
+  if (!silent) window.Show();
   const int code = window.RunMessageLoop();
   controller.Shutdown();
   tray.SetVisible(false);

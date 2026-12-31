@@ -101,6 +101,8 @@ void AppController::Start() {
   config_ = AppConfig::Load();
   configLoaded_ = true;
   PublishTrust();
+  // 旧版 Run 键里的启动命令没有 --silent，已开启自启时启动一次就改写为静默启动
+  if (IsAutoStartEnabled()) SetAutoStart(true);
   PeerSession::SetAppVersion("1.1.0");
   model_.version = PeerSession::AppVersion();
   model_.protocolVersion = kProtocolVersion;

@@ -17,6 +17,9 @@ std::wstring ExecutablePath() {
 }
 
 std::wstring QuotedExecutablePath() { return L"\"" + ExecutablePath() + L"\""; }
+
+// 开机启动命令带 --silent，登录后只驻留托盘，不弹出主界面
+std::wstring AutoStartCommand() { return QuotedExecutablePath() + L" --silent"; }
 }  // namespace
 
 bool IsAutoStartEnabled() {
@@ -28,7 +31,9 @@ bool IsAutoStartEnabled() {
   LONG status = RegQueryValueExW(key, kValueName, nullptr, &type, reinterpret_cast<LPBYTE>(value), &size);
   RegCloseKey(key);
   if (status != ERROR_SUCCESS || type != REG_SZ) return false;
-  return QuotedExecutablePath() == std::wstring(value, size / sizeof(wchar_t) - 1);
+  const std::wstring command(value, size / sizeof(wchar_t) - 1);
+  // 旧版本写入的命令只有可执行文件路径，仍视为已开启
+  return command == QuotedExecutablePath() || command == AutoStartCommand();
 }
 
 void SetAutoStart(bool enabled) {
@@ -36,7 +41,7 @@ void SetAutoStart(bool enabled) {
   if (RegCreateKeyExW(HKEY_CURRENT_USER, kRunKey, 0, nullptr, 0, KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS)
     return;
   if (enabled) {
-    std::wstring command = QuotedExecutablePath();
+    const std::wstring command = AutoStartCommand();
     RegSetValueExW(key, kValueName, 0, REG_SZ, reinterpret_cast<const BYTE*>(command.c_str()),
                    static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
   } else {
