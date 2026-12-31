@@ -131,4 +131,4 @@ cmake --build build-asan --config Debug
 
 ## 版本
 
-当前版本 **1.1.0**，变更记录见 [Releases](https://github.com/MoyuDRCC/borderless-mouse-native/releases)。
+当前版本 **1.1.1**，变更记录见 [Releases](https://github.com/MoyuDRCC/borderless-mouse-native/releases)。
